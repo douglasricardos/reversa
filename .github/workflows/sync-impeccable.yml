@@ -1,0 +1,98 @@
+name: Sync Impeccable
+
+# Vínculo com o upstream pbakaus/impeccable (Apache License 2.0).
+# Todo dia verifica se há release nova da skill (tag skill-vX.Y.Z). Se houver,
+# atualiza a cópia vendorizada em agents/impeccable/, incrementa o patch do
+# Reversa e abre um PR. Depois do merge, basta publicar no npm como de costume:
+# o `npx reversa update` do usuário já leva o Impeccable novo.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag do upstream (ex.: skill-v4.7.0). Vazio = última release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-impeccable
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Sincronizar agents/impeccable com o upstream
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            if [[ ! "$INPUT_TAG" =~ ^skill-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Tag inválida: use o formato skill-vX.Y.Z" >&2
+              exit 1
+            fi
+            node scripts/sync-impeccable.mjs --tag "$INPUT_TAG"
+          else
+            node scripts/sync-impeccable.mjs
+          fi
+
+      - name: Detectar mudança
+        id: diff
+        run: |
+          if git diff --cached --quiet -- agents/impeccable; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "impeccable_version=$(node -p "require('./agents/impeccable/reversa-bundle.json').version")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bump de patch do Reversa
+        if: steps.diff.outputs.changed == 'true'
+        id: bump
+        run: |
+          npm version patch --no-git-tag-version
+          echo "reversa_version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Verificar eixo de invocação
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm run verify
+
+      - name: Abrir PR
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
+        with:
+          branch: chore/sync-impeccable
+          delete-branch: true
+          commit-message: |
+            chore(impeccable): sync Front-end Team to Impeccable v${{ steps.diff.outputs.impeccable_version }} (v${{ steps.bump.outputs.reversa_version }})
+
+            Cópia vendorizada de agents/impeccable/ atualizada a partir de
+            pbakaus/impeccable (Apache License 2.0) por scripts/sync-impeccable.mjs.
+          title: 'chore(impeccable): sync to Impeccable v${{ steps.diff.outputs.impeccable_version }} (v${{ steps.bump.outputs.reversa_version }})'
+          body: |
+            Release nova do [Impeccable](https://github.com/pbakaus/impeccable) detectada.
+
+            - Impeccable: **v${{ steps.diff.outputs.impeccable_version }}**
+            - Reversa: **v${{ steps.bump.outputs.reversa_version }}** (bump de patch)
+            - Licença: Apache License 2.0 (`agents/impeccable/LICENSE`, `agents/impeccable/NOTICE.md`)
+
+            Gerado por `.github/workflows/sync-impeccable.yml`. Após o merge, publique no npm para que `npx reversa update` entregue a versão nova.
+          labels: dependencies, impeccable

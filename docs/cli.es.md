@@ -84,13 +84,23 @@ Agrega soporte para un motor de IA que no estaba presente cuando instalaste.
 
 ---
 
+### `export-diagrams`
+
+```bash
+npx reversa export-diagrams [--format=svg|png] [--output=<carpeta>]
+```
+
+Exporta los diagramas Mermaid encontrados en la carpeta de salida (`_reversa_sdd/` por defecto) como imágenes SVG (por defecto) o PNG, guardadas en `<carpeta de salida>/diagrams/` o en la carpeta de `--output`, que debe quedar dentro del proyecto. Requiere `npm install -g @mermaid-js/mermaid-cli`.
+
+---
+
 ### `uninstall`
 
 ```bash
 npx reversa uninstall
 ```
 
-Elimina Reversa del proyecto: borra los archivos creados por la instalación.
+Elimina Reversa del proyecto: borra los archivos creados por la instalación. Lo que modificaste o agregaste, incluso dentro de `.reversa/`, se conserva y se muestra en pantalla.
 
 !!! info "Tus archivos quedan intactos"
     `uninstall` elimina **solo** lo que Reversa creó. Ningún archivo original del proyecto es tocado. Las especificaciones generadas en `_reversa_sdd/` también se conservan por defecto.
