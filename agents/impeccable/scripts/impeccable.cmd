@@ -13,8 +13,8 @@ rem - The unversioned user binary and the PATH candidate are validated with
 rem   the engine-probe handshake (see :probe) so the retired 3.x npm CLI,
 rem   whose bin is also named impeccable, is never exec'd. IMPECCABLE_BIN,
 rem   the sibling binary, and the version-pinned cache stay trusted.
-rem - Downloads are verified against the .sha256 sidecar via certutil and
-rem   fail closed: a missing sidecar or hash tool refuses the download. On
+rem - Downloads are verified against scripts\SHA256SUMS via certutil and
+rem   fail closed: a missing hash or hash tool refuses the download. On
 rem   ARM64 the arm64 asset is tried first and the x64 asset is the
 rem   fallback (Windows on ARM runs x64 binaries).
 if not defined IMPECCABLE_SKILL_DIR set "IMPECCABLE_SKILL_DIR=%~dp0.."
@@ -110,25 +110,18 @@ if errorlevel 1 goto download_failed
 :verify
 call :check_download
 if errorlevel 1 exit /b 127
-rem Mirrors the sh launcher and fails closed: a freshly downloaded binary
-rem runs only after verifying against its .sha256 sidecar. A sidecar that
-rem cannot be fetched, or an empty certutil result, refuses the download
-rem instead of running an unverified binary.
-curl.exe -fsSL -o "%sidecar%" "%url%.sha256" >nul 2>nul
-if errorlevel 1 goto verify_refuse
-set "expected="
-set /p expected=<"%sidecar%"
-for /f "tokens=1" %%h in ("%expected%") do set "expected=%%h"
+rem Fails closed: a freshly downloaded binary runs only after its hash
+rem matches scripts\SHA256SUMS, shipped with the skill.
 rem Reversa: hash fixado no pacote (modificacao do Reversa, Apache 2.0 secao 4b):
-rem com SHA256SUMS presente, o hash esperado vem dele, nao do servidor.
-if not exist "%~dp0SHA256SUMS" goto reversa_pin_done
+rem o hash esperado vem so do SHA256SUMS. O .sha256 do servidor nao e baixado:
+rem expandir texto de fora numa linha do cmd permitiria executar comandos.
+if not exist "%~dp0SHA256SUMS" goto verify_refuse
 set "expected="
 for /f "usebackq tokens=1,2" %%a in ("%~dp0SHA256SUMS") do if /I "%%b"=="%asset%" set "expected=%%a"
-:reversa_pin_done
 call :check_download
 if errorlevel 1 exit /b 127
 set "actual="
-rem Reuse the sidecar staging file after reading expected. Check certutil's
+rem Hold certutil's output in the staging directory. Check certutil's
 rem status before parsing: its error text on stdout is not a digest.
 certutil -hashfile "%part%" SHA256 >"%sidecar%" 2>nul
 if errorlevel 1 goto verify_refuse
@@ -148,7 +141,7 @@ exit /b 127
 call :check_download
 if errorlevel 1 exit /b 127
 call :discard_staging
-echo impeccable: cannot verify %url% against %url%.sha256; refusing the unverified download 1>&2
+echo impeccable: cannot verify %url% against the pinned SHA256SUMS; refusing the unverified download 1>&2
 exit /b 127
 
 :check_download
